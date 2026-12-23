@@ -23,8 +23,19 @@ ENVIRONMENT VARIABLES (set in .env or shell):
 import argparse
 import os
 import sys
+import unicodedata
 from pathlib import Path
 from typing import Optional
+
+
+def sanitize_terminal_text(text: str) -> str:
+    """Remove terminal control characters from untrusted model output."""
+    return "".join(
+        character
+        for character in text
+        if character in "\n\t" or unicodedata.category(character) not in {"Cc", "Cf"}
+    )
+
 
 # Allow running from project root
 sys.path.insert(0, str(Path(__file__).parent))
@@ -133,7 +144,7 @@ def dispatch(
     if stream and hasattr(response, "__iter__") and not isinstance(response, str):
         full = ""
         for chunk in response:
-            print(chunk, end="", flush=True)
+            print(sanitize_terminal_text(chunk), end="", flush=True)
             full += chunk
         print()
         return full
@@ -218,8 +229,9 @@ def interactive_session():
 def scan_file(filepath: str, language: str = "auto") -> None:
     """Run a security scan on a source code file."""
     path = Path(filepath)
+    safe_filepath = sanitize_terminal_text(filepath)
     if not path.exists():
-        print(f"[ERROR] File not found: {filepath}")
+        print(f"[ERROR] File not found: {safe_filepath}")
         sys.exit(1)
 
     code = path.read_text(encoding="utf-8")
@@ -230,10 +242,10 @@ def scan_file(filepath: str, language: str = "auto") -> None:
                    ".rs": "rust", ".java": "java", ".php": "php"}
         language = ext_map.get(path.suffix.lower(), "unknown")
 
-    print(f"[MYTHOS SECURITY SCAN] File: {filepath} | Language: {language}\n")
+    print(f"[MYTHOS SECURITY SCAN] File: {safe_filepath} | Language: {language}\n")
     from adapters.anthropic_adapter import analyze_code_security
     result = analyze_code_security(code, language)
-    print(result)
+    print(sanitize_terminal_text(result))
 
 
 def main():
@@ -274,11 +286,11 @@ def main():
     if args.research:
         from adapters.perplexity_adapter import research
         result = research(args.research)
-        print(result["content"])
+        print(sanitize_terminal_text(result["content"]))
         if result.get("citations"):
             print("\n--- SOURCES ---")
             for i, c in enumerate(result["citations"]):
-                print(f"[{i+1}] {c}")
+                print(sanitize_terminal_text(f"[{i+1}] {c}"))
         return
 
     if not args.prompt:
@@ -294,7 +306,7 @@ def main():
     )
 
     if not args.stream:
-        print(response)
+        print(sanitize_terminal_text(response))
 
 
 if __name__ == "__main__":
